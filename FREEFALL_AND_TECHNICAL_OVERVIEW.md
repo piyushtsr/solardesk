@@ -4,7 +4,7 @@
 
 SolarDesk now has an embedded browser agent that accepts natural-language tasks, observes the current SolarDesk page, asks a language model for one next action, executes that action through the browser UI, then observes the changed page and continues.
 
-Freefall was the preferred project to study for this work. Its Python brain, documented brain-only setup, server, and protocol were inspected. The native Freefall application was not built or installed, and SolarDesk does **not** currently import or run Freefall's brain. Instead, the implementation uses a Gemini-backed browser-agent engine, informed by the Freefall investigation, behind a small adapter boundary intended to make a future bridge possible.
+Freefall was the preferred project to study for this work. Its Python brain, documented brain-only setup, server, and protocol were inspected. The native Freefall application was not built or installed, and SolarDesk does **not** currently import or run Freefall's brain. Instead, the implementation uses a browser-agent engine with Gemini and OpenRouter providers, informed by the Freefall investigation, behind adapter boundaries.
 
 This distinction matters: SolarDesk's implementation is inspired by the agent-loop and protocol concepts examined in Freefall, not a packaged or adapted copy of Freefall source code.
 
@@ -61,11 +61,11 @@ FastAPI agent endpoints
   ├─ WebSocket session and task state
   ├─ Pydantic action/observation schemas
   ├─ step, timeout, cancellation, and safety checks
-  ├─ Gemini provider adapter
+  ├─ Gemini or OpenRouter provider adapter
   └─ placeholder Freefall adapter boundary
            │
            ▼
-Google Gemini API
+Gemini or OpenRouter model API
 ```
 
 ### Existing application stack
@@ -74,7 +74,7 @@ Google Gemini API
 - Backend: FastAPI, Pydantic, SQLAlchemy
 - Database: SQLite
 - Agent transport: browser-to-FastAPI WebSocket
-- LLM: Google Gemini through Google's official `google-genai` Python SDK
+- LLM: Google Gemini through Google's official `google-genai` Python SDK, or OpenRouter through its OpenAI-compatible Chat Completions API with JSON Schema output
 
 ### Frontend agent
 
@@ -87,7 +87,7 @@ The agent module lives under `frontend/src/agent/`.
 - The cursor/highlight is browser-rendered; it does not move the user's operating-system pointer.
 - `transport/agentClient.ts` communicates with the FastAPI WebSocket endpoint.
 
-The agent does not send desktop screenshots to Gemini; the current model context is the observed DOM/state description.
+The agent does not send desktop screenshots to the selected provider; the current model context is the observed DOM/state description.
 
 ### Backend agent
 
@@ -97,11 +97,12 @@ The agent implementation lives under `backend/app/agent/`.
 - `schemas.py` defines typed action and observation data.
 - `engine.py` selects the configured provider.
 - `providers/gemini.py` requests one structured JSON action from Gemini.
+- `providers/openrouter.py` calls OpenRouter Chat Completions using strict JSON Schema and validates the reply as a Pydantic action.
 - `safety.py` checks that targets belong to the current observation, rejects disabled/stale targets, and applies confirmation checks.
 - `session.py` holds session/task state.
 - `adapters/freefall.py` records the potential integration boundary. It currently reports that a SolarDesk browser bridge is not enabled; it does not connect to Freefall.
 
-The model's API key is read by the backend from the root `.env` file and is not included in frontend bundles or WebSocket messages.
+The selected model provider's API key is read by the backend from the root `.env` file and is not included in frontend bundles or WebSocket messages.
 
 ### Task loop
 
@@ -109,7 +110,7 @@ The model's API key is read by the backend from the root `.env` file and is not 
 User instruction
   → browser captures observation
   → backend validates observation
-  → Gemini returns one structured next action
+  → selected model returns one structured next action
   → backend validates action and safety state
   → confirmation is requested if required
   → browser executes the action
@@ -144,29 +145,29 @@ Start the application from the SolarDesk root:
 - API: `http://localhost:8000`
 - API docs: `http://localhost:8000/docs`
 
-Configure the backend in the root `.env` file:
+Configure OpenRouter's free-model router in the root `.env` file:
 
 ```env
 AGENT_ENGINE=auto
-AGENT_PROVIDER=gemini
-GEMINI_API_KEY=<local key>
-AGENT_MODEL=gemini-3.5-flash-lite
+AGENT_PROVIDER=openrouter
+OPENROUTER_API_KEY=<local key>
+OPENROUTER_MODEL=openrouter/free
+OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 AGENT_MAX_STEPS=25
 AGENT_TIMEOUT_SECONDS=180
-FREEFALL_BRAIN_URL=ws://127.0.0.1:8765/v1/session
 ```
 
-The Gemini API key must remain local and should not be pasted into source code, logs, or chat. An exhausted AI Studio prepayment balance can cause Gemini to return `402 RESOURCE_EXHAUSTED`; this is an account billing/quota condition, not evidence that the WebSocket/browser loop is broken.
+Keep the OpenRouter API key local and do not put it in source code, logs, frontend code, or chat. Gemini remains selectable with `AGENT_PROVIDER=gemini`, `GEMINI_API_KEY`, and `AGENT_MODEL`. Free OpenRouter models can be rate-limited or temporarily unavailable, and the task instruction plus DOM observation are sent to the selected provider.
 
 ## Verification and tested behavior
 
 Offline verification included backend tests, a TypeScript/production build, and a Playwright overlay test using a deterministic provider. Those tests validate the implementation paths but do not validate LLM reasoning.
 
-Real Gemini browser checks were also performed after provider setup: Customers navigation, pending-job filtering, customer form filling and confirmed creation, report navigation/export, and cancellation were exercised. The created fictional customer was verified. The current Gemini project later returned a prepayment-credit `402 RESOURCE_EXHAUSTED` response, so further real-model runs require resolving billing/credit availability.
+Real Gemini browser checks were also performed after provider setup: Customers navigation, pending-job filtering, customer form filling and confirmed creation, report navigation/export, and cancellation were exercised. The created fictional customer was verified. Gemini later returned a prepayment-credit `402 RESOURCE_EXHAUSTED` response. OpenRouter request/response behavior is covered by mocked provider unit tests, but live OpenRouter calls and browser tasks have not yet been run; they require a configured OpenRouter key.
 
 ## Current limitations and future Freefall work
 
-- SolarDesk currently uses Gemini directly; it does not launch a Freefall brain or speak Freefall protocol messages.
+- SolarDesk can use Gemini or OpenRouter; it does not launch a Freefall brain or speak Freefall protocol messages.
 - The Freefall adapter is a placeholder for a future bridge.
 - There is no screenshot/image input in the current browser-to-model observation flow.
 - Speech recognition depends on browser support and may use that browser's speech service.

@@ -8,6 +8,9 @@ class AgentSettings(BaseSettings):
     agent_provider: str = "gemini"
     gemini_api_key: str = ""
     agent_model: str = "gemini-3.5-flash-lite"
+    openrouter_api_key: str = ""
+    openrouter_model: str = "openrouter/free"
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
     agent_max_steps: int = 25
     agent_timeout_seconds: int = 180
     freefall_brain_url: str = "ws://127.0.0.1:8765/v1/session"

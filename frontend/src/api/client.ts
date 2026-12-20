@@ -1,5 +1,6 @@
 import axios from 'axios'
-export const api=axios.create({baseURL:'/api'})
+const apiOrigin=import.meta.env.VITE_API_BASE_URL?.replace(/\/$/,'')||''
+export const api=axios.create({baseURL:`${apiOrigin}/api`})
 export interface Page<T>{items:T[];total:number;page:number;page_size:number;pages:number}
 export interface Customer{id:number;full_name:string;email:string;phone:string;address:string;city:string;state:string;notes?:string}
 export interface Technician{id:number;full_name:string;phone:string;specialization:string;availability_status:string}

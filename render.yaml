@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: solardesk-api-demo
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install uv && uv sync --frozen
+    startCommand: uv run python -m scripts.seed && uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DATABASE_URL
+        value: sqlite:////tmp/solardesk-demo.db
+      - key: CORS_ORIGINS
+        value: https://solardesk-client-demo.onrender.com
+      - key: AGENT_PROVIDER
+        value: openrouter
+      - key: OPENROUTER_MODEL
+        value: openrouter/free
+      - key: OPENROUTER_BASE_URL
+        value: https://openrouter.ai/api/v1
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: AGENT_MAX_STEPS
+        value: 25
+      - key: AGENT_TIMEOUT_SECONDS
+        value: 180
+
+  - type: web
+    name: solardesk-client-demo
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://solardesk-api-demo.onrender.com
+      - key: VITE_AGENT_WS_URL
+        value: wss://solardesk-api-demo.onrender.com/api/agent/session
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
